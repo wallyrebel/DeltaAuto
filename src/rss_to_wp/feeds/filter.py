@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import re
+from calendar import timegm
 from datetime import datetime
-from time import mktime, struct_time
+from time import struct_time
 from typing import Any, Optional
 
 import pendulum
@@ -12,6 +14,24 @@ import pendulum
 from rss_to_wp.utils import get_logger
 
 logger = get_logger("feeds.filter")
+
+
+def expired_game_day_cheer(content: str, published: datetime | None) -> bool:
+    """A same-day game sendoff stops being a preview at midnight in Mississippi."""
+    if published is None:
+        return False
+    local_day = pendulum.instance(published).in_timezone("America/Chicago").date()
+    if local_day >= pendulum.today("America/Chicago").date():
+        return False
+    # Match a single sendoff, optionally followed by a team cheer. Leave
+    # substantive additional sentences and multi-day schedules to the editor.
+    return bool(re.fullmatch(
+        r"good luck\b(?=[^.!?]*\b(?:tonight|today|this evening)\b)"
+        r"(?=[^.!?]*\b(?:game|match|meet|tournament)\b)"
+        r"(?![^.!?]*\b(?:tomorrow|next|results?|score[ds]?|postponed|rescheduled)\b)"
+        r"[^.!?]+[.!?]*(?:\s+go\s+[\w ’'-]+[.!?]*)?",
+        content.strip(), re.IGNORECASE,
+    ))
 
 
 def parse_entry_date(entry: dict[str, Any]) -> Optional[datetime]:
@@ -35,7 +55,8 @@ def parse_entry_date(entry: dict[str, Any]) -> Optional[datetime]:
         if field in entry and entry[field]:
             try:
                 time_struct: struct_time = entry[field]
-                timestamp = mktime(time_struct)
+                # feedparser returns these tuples in UTC, even on non-UTC hosts.
+                timestamp = timegm(time_struct)
                 return datetime.fromtimestamp(timestamp, tz=pendulum.UTC)
             except (TypeError, ValueError, OverflowError):
                 continue

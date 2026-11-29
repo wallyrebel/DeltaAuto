@@ -26,6 +26,7 @@ from rss_to_wp.feeds import (
     pick_entries,
 )
 from rss_to_wp.images import download_image, find_fallback_image, find_rss_image
+from rss_to_wp.feeds.filter import expired_game_day_cheer, parse_entry_date
 from rss_to_wp.feeds.college_recaps import FEEDS as COLLEGE_FEEDS, recap_text
 from rss_to_wp.rewriter import OpenAIRewriter
 from rss_to_wp.source_content import (
@@ -313,7 +314,12 @@ def process_feed(
             # Match the rewriter's existing guard without conflating missing source
             # text with a generation failure. Do not mark the GUID as processed:
             # the same item may gain a usable caption on a later feed fetch.
-            source_length = len(clean_source_content(get_entry_content(entry)))
+            source_text = clean_source_content(get_entry_content(entry))
+            if expired_game_day_cheer(source_text, parse_entry_date(entry)):
+                logger.info("entry_skipped_expired_game_preview", key=entry_key)
+                skipped += 1
+                continue
+            source_length = len(source_text)
             if source_length < MIN_SOURCE_LENGTH:
                 logger.info(
                     "entry_skipped_insufficient_content",
@@ -395,6 +401,9 @@ def process_entry(
     link = get_entry_link(entry)
 
     logger.info("processing_entry", title=title[:50])
+    if expired_game_day_cheer(clean_source_content(content), parse_entry_date(entry)):
+        logger.info("entry_skipped_expired_game_preview", title=title[:50])
+        return None
 
     # Also protect callers that invoke process_entry without process_feed.
     if len(clean_source_content(content)) < MIN_SOURCE_LENGTH or platform_placeholder_reason(

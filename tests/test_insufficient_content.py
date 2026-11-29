@@ -91,6 +91,14 @@ def test_existing_50_character_boundary_is_preserved(pipeline):
     pipeline.editor.rewrite.assert_called_once()
 
 
+def test_previous_nights_sendoff_does_not_reach_writer_or_wordpress(pipeline):
+    source_day = pendulum.yesterday("America/Chicago").at(23, 50)
+    caption = "Good luck to the SP Tigers as they travel to Warren Central tonight for the North Half game. GO TIGERS!"
+    assert pipeline.run(caption, published=source_day.to_iso8601_string()) == (0, 1, 0)
+    pipeline.editor.rewrite.assert_not_called()
+    pipeline.wp.create_post.assert_not_called()
+
+
 @pytest.mark.parametrize("failure", [None, RuntimeError("generation unavailable")])
 def test_genuine_generation_failure_stays_error(pipeline, failure):
     if isinstance(failure, Exception):
