@@ -52,6 +52,11 @@ class DedupeStore:
                 CREATE INDEX IF NOT EXISTS idx_feed_url
                 ON processed_entries(feed_url)
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS published_forecast_graphics (
+                    fingerprint TEXT PRIMARY KEY
+                )
+            """)
             conn.commit()
 
         logger.debug("database_initialized", path=str(self.db_path))
@@ -87,6 +92,12 @@ class DedupeStore:
 
         return result
 
+    def graphic_published(self, fingerprint: str) -> bool:
+        with self._get_connection() as conn:
+            return conn.execute(
+                "SELECT 1 FROM published_forecast_graphics WHERE fingerprint = ?", (fingerprint,)
+            ).fetchone() is not None
+
     def mark_processed(
         self,
         entry_key: str,
@@ -95,6 +106,7 @@ class DedupeStore:
         entry_link: str,
         wp_post_id: Optional[int] = None,
         wp_post_url: Optional[str] = None,
+        graphic_key: Optional[str] = None,
     ) -> None:
         """Mark an entry as processed.
 
@@ -123,6 +135,10 @@ class DedupeStore:
                     datetime.utcnow().isoformat(),
                 ),
             )
+            if graphic_key and wp_post_id:
+                conn.execute(
+                    "INSERT OR IGNORE INTO published_forecast_graphics VALUES (?)", (graphic_key,)
+                )
             conn.commit()
 
         logger.info(
@@ -197,6 +213,7 @@ class DedupeStore:
         with self._get_connection() as conn:
             cursor = conn.execute("DELETE FROM processed_entries")
             count = cursor.rowcount
+            conn.execute("DELETE FROM published_forecast_graphics")
             conn.commit()
 
         logger.warning("database_cleared", deleted_count=count)

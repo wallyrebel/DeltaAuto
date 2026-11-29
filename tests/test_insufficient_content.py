@@ -50,6 +50,27 @@ def pipeline(tmp_path, monkeypatch):
     )
 
 
+def test_forecast_reposts_require_same_text_map_and_local_issue_date(pipeline, monkeypatch):
+    pipeline.feed.deduplicate_forecast_graphics = True
+    pipeline.wp.create_post.return_value = {"id": 42, "link": "https://example.com/story", "status": "publish"}
+    caption = "Several systems will bring chances for rain and storms on Sunday and Thursday."
+    now = pendulum.now("America/Chicago").start_of("day").add(minutes=1)
+    def submit(guid, text=caption, date=now, extra=""):
+        url = "https://example.com/" + guid + ".jpg"
+        return pipeline.run(
+            text + '<br><img src="' + url + '">' + extra, id=guid,
+            published=date.to_iso8601_string(), media_content=[{"url": url, "medium": "image"}]
+        )
+    assert submit("a") == (1, 0, 0)
+    assert submit("b") == (0, 1, 0)
+    assert pipeline.editor.rewrite.call_count == 1
+    assert submit("c", date=now.subtract(minutes=2)) == (1, 0, 0)
+    assert submit("d", text=caption + " Rain could start earlier.") == (1, 0, 0)
+    monkeypatch.setattr(cli, "download_image", Mock(return_value=(b"new map", "map.jpg", "image/jpeg")))
+    assert submit("e") == (1, 0, 0)
+    assert submit("f", extra='<a href="https://example.com/update">Updated advisory</a>') == (1, 0, 0)
+
+
 @pytest.mark.parametrize(
     "content",
     [

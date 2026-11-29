@@ -27,6 +27,7 @@ from rss_to_wp.feeds import (
 )
 from rss_to_wp.images import download_image, find_fallback_image, find_rss_image
 from rss_to_wp.feeds.filter import expired_game_day_cheer, parse_entry_date
+from rss_to_wp.feeds.forecast_graphics import graphic_key, single_graphic
 from rss_to_wp.feeds.college_recaps import FEEDS as COLLEGE_FEEDS, recap_text
 from rss_to_wp.rewriter import OpenAIRewriter
 from rss_to_wp.source_content import (
@@ -280,6 +281,7 @@ def process_feed(
     logger.info("entries_to_process", name=feed_config.name, count=len(entries))
 
     attempts = 0
+    preview_graphics: set[str] = set()
     for entry in entries:
         if attempts >= feed_config.max_per_run:
             break
@@ -332,6 +334,22 @@ def process_feed(
                 continue
 
             # Process entry
+            fingerprint = None
+            source_image = None
+            if feed_config.deduplicate_forecast_graphics:
+                image_url = single_graphic(entry, get_entry_content(entry))
+                if image_url:
+                    image_data = download_image(image_url)
+                    source_image = (image_url, image_data)
+                    if image_data:
+                        fingerprint = graphic_key(
+                            feed_config.url, parse_entry_date(entry), get_entry_title(entry),
+                            source_text, image_data[0],
+                        )
+                        if fingerprint in preview_graphics or dedupe_store.graphic_published(fingerprint):
+                            logger.info("entry_skipped_reposted_forecast", key=entry_key, source=get_entry_link(entry))
+                            skipped += 1
+                            continue
             attempts += 1
             result = process_entry(
                 entry=entry,
@@ -342,9 +360,12 @@ def process_feed(
                 dry_run=dry_run,
                 logger=logger,
                 publisher=(getattr(feed, "feed", {}) or {}).get("title", ""),
+                source_image=source_image,
             )
 
             if result:
+                if dry_run and fingerprint:
+                    preview_graphics.add(fingerprint)
                 if not dry_run:
                     dedupe_store.mark_processed(
                         entry_key=entry_key,
@@ -353,6 +374,7 @@ def process_feed(
                         entry_link=get_entry_link(entry) or "",
                         wp_post_id=result.get("id"),
                         wp_post_url=result.get("link"),
+                        graphic_key=fingerprint if result.get("status") == "publish" else None,
                     )
                 processed += 1
                 
@@ -390,6 +412,7 @@ def process_entry(
     dry_run: bool,
     logger,
     publisher: str = "",
+    source_image: tuple[str, tuple[bytes, str, str] | None] | None = None,
 ) -> Optional[dict]:
     """Process a single RSS entry.
 
@@ -438,12 +461,14 @@ def process_entry(
     image_result = None
 
     # Try RSS image first
-    image_url = None if feed_config.url in COLLEGE_FEEDS else find_rss_image(entry, base_url=link or "")
+    image_url = source_image[0] if source_image else None
+    if not source_image and feed_config.url not in COLLEGE_FEEDS:
+        image_url = find_rss_image(entry, base_url=link or "")
     image_alt = ""
 
     if image_url:
         logger.info("using_rss_image", url=image_url)
-        image_result = download_image(image_url)
+        image_result = source_image[1] if source_image else download_image(image_url)
         if image_result:
             image_bytes, filename, _ = image_result
             image_alt = title[:100]  # Use title as alt for RSS images

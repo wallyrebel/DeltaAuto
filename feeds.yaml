@@ -84,6 +84,7 @@ feeds:
 
   - name: "Delta Report Feed 13"
     url: "https://fetchrss.com/feed/1vcaujD2G3c21vcetH3lhGws.rss"
+    deduplicate_forecast_graphics: true
     category: "Local News"
     enabled: true
 
