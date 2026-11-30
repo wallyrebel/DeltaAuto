@@ -3,14 +3,23 @@
 from __future__ import annotations
 
 from typing import Any, Optional
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import feedparser
 import requests
 from feedparser.exceptions import CharacterEncodingOverride, NonXMLContentType
 
 from rss_to_wp.utils import get_logger
+from rss_to_wp.feeds.filter import expired_daytime_wind_advisory, parse_entry_date
+from rss_to_wp.source_content import clean_source_content
 
 logger = get_logger("feeds.parser")
+
+WIND_ADVISORY_FEEDS = {
+    "https://fetchrss.com/feed/1vcaujD2G3c21vhTvP4821K6.rss",
+    "https://fetchrss.com/feed/1vcaujD2G3c21vcetH3lhGws.rss",
+}
 
 
 def parse_feed(url: str) -> Optional[dict[str, Any]]:
@@ -45,6 +54,11 @@ def parse_feed(url: str) -> Optional[dict[str, Any]]:
             )
             # Continue anyway - feedparser often recovers
 
+        if url in WIND_ADVISORY_FEEDS:
+            today = datetime.now(ZoneInfo("America/Chicago")).date()
+            feed.entries = [entry for entry in feed.entries if not expired_daytime_wind_advisory(
+                clean_source_content(get_entry_content(entry)), parse_entry_date(entry), today
+            )]
         if not feed.entries:
             logger.info("feed_empty", url=url)
             return feed

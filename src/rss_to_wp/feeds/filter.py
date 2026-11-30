@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import re
 from calendar import timegm
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from time import struct_time
 from typing import Any, Optional
 
@@ -14,6 +14,28 @@ import pendulum
 from rss_to_wp.utils import get_logger
 
 logger = get_logger("feeds.filter")
+
+
+def expired_daytime_wind_advisory(content: str, published: datetime | None, today: date) -> bool:
+    """Resolve the target day of the agencies' single-day advisory bulletin."""
+    if published is None:
+        return False
+    bulletin = re.fullmatch(
+        r"[^\w]*wind gusts [^.]+? during the daytime (today|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)"
+        r"(?:, with a wind advisory in effect into early evening|, especially for areas [^.]+? where a wind advisory is in effect)\."
+        r"(?:\s*Be sure to secure any outdoor decorations or loose objects\.)?"
+        r"(?:\s*Tree limbs and weak trees could be downed\.)?",
+        content.strip(), re.I,
+    )
+    if not bulletin:
+        return False
+    issue_day = pendulum.instance(published).in_timezone("America/Chicago").date()
+    target = bulletin[1].lower()
+    if target == "today":
+        return issue_day < today
+    weekdays = ("monday","tuesday","wednesday","thursday","friday","saturday","sunday")
+    target_day = issue_day + timedelta(days=(weekdays.index(target) - issue_day.weekday()) % 7)
+    return target_day < today
 
 
 def expired_game_day_cheer(content: str, published: datetime | None) -> bool:
