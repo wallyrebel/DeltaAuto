@@ -26,6 +26,7 @@ from rss_to_wp.feeds import (
     pick_entries,
 )
 from rss_to_wp.images import download_image, find_fallback_image, find_rss_image
+from rss_to_wp.images.college import college_graphic
 from rss_to_wp.feeds.filter import expired_game_day_cheer, parse_entry_date
 from rss_to_wp.feeds.forecast_graphics import graphic_key, single_graphic
 from rss_to_wp.feeds.college_recaps import FEEDS as COLLEGE_FEEDS, recap_text
@@ -475,8 +476,11 @@ def process_entry(
         else:
             image_url = None
 
-    # Fallback to stock photos
-    if not image_url:
+    if feed_config.url in COLLEGE_FEEDS and not image_result:
+        image_alt = rewritten["headline"]
+        image_bytes, filename, mime = college_graphic(link, image_alt)
+        image_result = (image_bytes, filename, mime)
+    elif not image_url:
         fallback = find_fallback_image(
             title=title,
             feed_name=feed_config.name,
