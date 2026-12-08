@@ -1,29 +1,21 @@
-name: Correct December 6 weather bulletins
+name: Verify December 6 weather corrections (read-only)
 on: workflow_dispatch
 permissions:
   contents: read
-concurrency:
-  group: deltaauto-rss-publisher
-  cancel-in-progress: false
 jobs:
-  correct:
+  verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - run: python -m pip install requests beautifulsoup4
-      - name: Correct only verified, unchanged posts
-        env:
-          WORDPRESS_BASE_URL: ${{ secrets.WORDPRESS_BASE_URL }}
-          WORDPRESS_USERNAME: ${{ secrets.WORDPRESS_USERNAME }}
-          WORDPRESS_APP_PASSWORD: ${{ secrets.WORDPRESS_APP_PASSWORD }}
-        run: python scripts/correct_dec6_bulletins.py
+      - run: python scripts/correct_dec6_bulletins.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: december-6-weather-corrections
+          name: december-6-weather-verification
           path: correction-receipt.json
