@@ -16,6 +16,25 @@ from rss_to_wp.utils import get_logger
 logger = get_logger("feeds.filter")
 
 
+def weather_issue_label(entry: dict, text: str, now: datetime | None = None) -> str | None:
+    """Date NWS social bulletins at original issuance and hold stale or undated entries."""
+    # Feed refreshes and edits are not new issuances. Never use updated/created here.
+    published = parse_entry_date({k: entry[k] for k in ("published_parsed", "published") if k in entry})
+    if published is None:
+        return None
+    central = pendulum.timezone("America/Chicago")
+    issued = published.astimezone(central)
+    current = now.astimezone(central) if now is not None else pendulum.now(central)
+    age = current.timestamp() - issued.timestamp()
+    if age < 0 or issued.date() != current.date():
+        return None
+    # Short-fuse hazard guidance can change within a single weather shift.
+    hazards = r"\b(?:tornado\w*|tornadic|flash flood\w*|severe (?:weather|storm\w*|thunderstorm\w*)|watch|warning|advisory|damaging wind\w*)\b"
+    if age > 3600 and re.search(hazards, text, re.I):
+        return None
+    return f"{issued:%b} {issued.day}, {issued:%Y} at {issued:%I:%M %p %Z}".replace("at 0", "at ")
+
+
 def expired_daytime_wind_advisory(content: str, published: datetime | None, today: date) -> bool:
     """Resolve the target day of the agencies' single-day advisory bulletin."""
     if published is None:

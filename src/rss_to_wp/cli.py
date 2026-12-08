@@ -27,7 +27,7 @@ from rss_to_wp.feeds import (
 )
 from rss_to_wp.images import download_image, find_fallback_image, find_rss_image
 from rss_to_wp.images.college import college_graphic
-from rss_to_wp.feeds.filter import expired_game_day_cheer, parse_entry_date
+from rss_to_wp.feeds.filter import expired_game_day_cheer, parse_entry_date, weather_issue_label
 from rss_to_wp.feeds.forecast_graphics import graphic_key, single_graphic
 from rss_to_wp.feeds.college_recaps import FEEDS as COLLEGE_FEEDS, recap_text
 from rss_to_wp.rewriter import OpenAIRewriter
@@ -318,6 +318,10 @@ def process_feed(
             # text with a generation failure. Do not mark the GUID as processed:
             # the same item may gain a usable caption on a later feed fetch.
             source_text = clean_source_content(get_entry_content(entry))
+            if feed_config.nws_bulletins and not weather_issue_label(entry, get_entry_title(entry) + " " + source_text):
+                logger.info("entry_skipped_stale_weather_bulletin", source=get_entry_link(entry))
+                skipped += 1
+                continue
             if expired_game_day_cheer(source_text, parse_entry_date(entry)):
                 logger.info("entry_skipped_expired_game_preview", key=entry_key)
                 skipped += 1
@@ -425,6 +429,9 @@ def process_entry(
     link = get_entry_link(entry)
 
     logger.info("processing_entry", title=title[:50])
+    weather_text = title + " " + clean_source_content(content)
+    if feed_config.nws_bulletins and not weather_issue_label(entry, weather_text):
+        return None
     if expired_game_day_cheer(clean_source_content(content), parse_entry_date(entry)):
         logger.info("entry_skipped_expired_game_preview", title=title[:50])
         return None
@@ -518,6 +525,15 @@ def process_entry(
         tag_ids = wp_client.get_or_create_tags(feed_config.default_tags)
 
     # Create post
+    if feed_config.nws_bulletins:
+        issued = weather_issue_label(entry, weather_text)
+        if not issued:
+            logger.info("entry_expired_during_processing", source=link)
+            return None
+        rewritten["headline"] = f"NWS bulletin for {issued} — {rewritten['headline']}"
+        note = f"The National Weather Service in Jackson issued this update on {issued}."
+        rewritten["body"] = f"<p>{note}</p>\n" + rewritten["body"]
+        rewritten["excerpt"] = f"{note} " + (rewritten.get("excerpt") or "")
     if dry_run:
         logger.info(
             "dry_run_would_publish",
