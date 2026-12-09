@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any, Optional
 from datetime import datetime
 from zoneinfo import ZoneInfo
+import re
 
 import feedparser
 import requests
@@ -20,6 +21,27 @@ WIND_ADVISORY_FEEDS = {
     "https://fetchrss.com/feed/1vcaujD2G3c21vhTvP4821K6.rss",
     "https://fetchrss.com/feed/1vcaujD2G3c21vcetH3lhGws.rss",
 }
+CLEVELAND_CITY_FEED = "https://fetchrss.com/feed/1vcaujD2G3c21vhTtJ3ZGC3e.rss"
+
+
+def current_cleveland_notices(entries):
+    """Keep the city's reopening update when it includes the earlier closure in full."""
+    reports = []
+    for entry in entries:
+        issued = parse_entry_date({key: entry[key] for key in ("published_parsed", "published") if key in entry})
+        text = clean_source_content(get_entry_content(entry)).casefold()
+        reports.append((entry, issued, text))
+    reopenings = [(stamp, text) for _, stamp, text in reports if stamp and re.match(
+        r"(?:the )?(?:intersection|road|street)\b[^.!?]+?\b(?:has reopened|is now open) to (?:all )?traffic\b", text
+    )]
+    current = []
+    for entry, issued, text in reports:
+        if (issued and "will be closed" in text and
+                any(stamp > issued and update.endswith(text) and update != text for stamp, update in reopenings)):
+            logger.info("city_closure_superseded_by_reopening", source=get_entry_link(entry))
+            continue
+        current.append(entry)
+    return current
 
 
 def parse_feed(url: str) -> Optional[dict[str, Any]]:
@@ -54,6 +76,8 @@ def parse_feed(url: str) -> Optional[dict[str, Any]]:
             )
             # Continue anyway - feedparser often recovers
 
+        if url == CLEVELAND_CITY_FEED:
+            feed.entries = current_cleveland_notices(feed.entries)
         if url in WIND_ADVISORY_FEEDS:
             today = datetime.now(ZoneInfo("America/Chicago")).date()
             feed.entries = [entry for entry in feed.entries if not expired_daytime_wind_advisory(
