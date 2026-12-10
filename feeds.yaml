@@ -6,7 +6,8 @@ feeds:
     url: "https://raw.githubusercontent.com/wallyrebel/MississippiNewsGroup/main/data/public-records/delta.xml"
     default_category: "Local News"
     default_tags: ["Mississippi Delta"]
-    max_per_run: 1
+    use_original_title: true
+    max_per_run: 4
   - name: "Delta State Athletics game recaps"
     url: "https://gostatesmen.com/rss.aspx"
     default_category: "Local News"
