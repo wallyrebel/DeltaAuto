@@ -28,7 +28,7 @@ RECORDS = {
             "The Cleveland Police Department’s warning about downtown traffic restrictions concerned the Lights Over Cleveland drone show scheduled for 6 p.m. Saturday, Dec. 19, 2026.",
             "In a notice issued Friday evening, Police Chief Dudley Tribble asked motorists to allow extra travel time and drive with caution near the event.",
             "A map shared with the notice marked a restricted area near the post office where spectators were to be kept out from 5:45 to 6:15 p.m. Saturday. A separate map identified South Court Street as the recommended viewing area.",
-            "Clarification, Dec. 20, 2026. The original brief left the event date unclear. The police notice referred to the night after the Friday announcement. It did not announce new restrictions for Sunday or Monday."
+            "Clarification, Dec. 20, 2026. The original brief left the event date unclear. The police notice referred to the night after the Friday announcement."
         ],
     },
 }
@@ -36,7 +36,7 @@ RECORDS = {
 
 def payload(item):
     links = (f'<em>Sources include <a href="{item["source"]}">the original notice and maps</a>'
-             f' and <a href="{CALENDAR}">the Mississippi Main Street event listing</a>.</em>')
+             f' , <a href="{CALENDAR}">Mississippi Main Street</a> and <a href="https://www.50nightsoflights.com/">50 Nights of Lights</a>.</em>')
     body = "\n\n".join("<p>" + part + "</p>" for part in item["paragraphs"] + [links])
     return {"title": item["title"], "content": body, "excerpt": item["excerpt"]}
 
@@ -61,7 +61,7 @@ def verify(number, item):
     assert list(body.stripped_strings) == list(expected.stripped_strings)
     visible = " ".join(dom.stripped_strings)
     assert all(t in visible for t in body.stripped_strings)
-    for url in (item["source"], CALENDAR):
+    for url in (item["source"], CALENDAR, "https://www.50nightsoflights.com/"):
         assert body.find("a", href=url) and dom.find("a", href=url)
     print("Verified original post, article and sources", number, item["link"], flush=True)
 

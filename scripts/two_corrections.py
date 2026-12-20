@@ -4,7 +4,7 @@ from hashlib import sha256
 from xml.etree import ElementTree
 import os
 
-from delta_dates import CALENDAR, SITE, RECORDS, api, payload, verify, requests, BeautifulSoup
+from delta_dates import SITE, RECORDS, api, payload, verify, requests, BeautifulSoup
 
 ORIGINALS = {20861: {'date': 'Sat, 19 Dec 2026 02:35:42 +0000',
          'digest': 'f322363636ce33809b3746b44e6dface81bda44c76c9470c4677f39d763bd4eb',
@@ -24,11 +24,13 @@ def digest(post):
 
 
 def sources():
-    res = requests.get(CALENDAR, timeout=20)
+    # The desk verified the Main Street calendar. Recheck the producer's
+    # listing with the full date and time, and both feeds, on the runner.
+    res = requests.get("https://www.50nightsoflights.com/", timeout=20)
     res.raise_for_status()
-    calendar = " ".join(BeautifulSoup(res.content, "html.parser").stripped_strings)
-    assert "6 p.m. Saturday, Dec. 19" in calendar and "South Court Street" in calendar
-    assert "Miss Mississippi 2026" in calendar and "Lights Over Cleveland" in calendar
+    listing = " ".join(BeautifulSoup(res.content, "html.parser").stripped_strings)
+    assert "Lights Over Cleveland" in listing and "Drone Show" in listing
+    assert "December 19, 2026 at 6:00 PM" in listing
     for number, item in RECORDS.items():
         data = ORIGINALS[number]
         response = requests.get(data["feed"], timeout=25)
