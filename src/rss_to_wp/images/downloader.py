@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from io import BytesIO
 from typing import Optional
 from urllib.parse import urlparse
@@ -35,12 +36,22 @@ def download_image(
     logger.info("downloading_image", url=url)
 
     try:
-        response = requests.get(
-            url,
-            timeout=timeout,
-            headers={"User-Agent": "RSS-to-WP-Bot/1.0"},
-            stream=True,
-        )
+        # An overloaded raw GitHub edge can return 503 for a just-published
+        # graphic. Retry the same GET once before choosing a stock photo.
+        for attempt in range(2):
+            response = requests.get(
+                url,
+                timeout=timeout,
+                headers={"User-Agent": "RSS-to-WP-Bot/1.0"},
+                stream=True,
+            )
+            if attempt or response.status_code not in (502, 503, 504) or not url.startswith(
+                "https://raw.githubusercontent.com/wallyrebel/MississippiNewsGroup/"
+            ) or not urlparse(url).path.endswith(".png"):
+                break
+            response.close()
+            logger.warning("retry_newsroom_image", status=response.status_code)
+            time.sleep(2)
         response.raise_for_status()
 
         # Check content length
